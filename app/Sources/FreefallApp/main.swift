@@ -28,11 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var openHotkey: Hotkey?
     /// The command box as a floating window, when the menu-bar icon cannot hold the popover.
     var commandPanel: NSPanel?
+    var desktopPet: DesktopPetController?
     private var indicatorObserver: AnyCancellable?
     /// Built-in updates (design: src/freefall/update.py): nothing is asked until the user clicks
     /// "Check for Updates…" or turns on the daily check.
     var updates: UpdateController?
-    let updateItem = NSMenuItem(title: "Check for Updates…", action: nil, keyEquivalent: "")
+    let updateItem = NSMenuItem(title: "检查更新…", action: nil, keyEquivalent: "")
 
     /// An accessory app shows no menu bar, but AppKit still finds the editing shortcuts
     /// (Cmd+V, Cmd+C, Cmd+A, Cmd+Z) through the main menu's key equivalents. Without one,
@@ -45,18 +46,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         updateItem.action = #selector(UpdateController.menuAction)
         appMenu.addItem(updateItem)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "退出 Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
         let editItem = NSMenuItem()
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        let edit = NSMenu(title: "编辑")
+        edit.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = edit
         main.addItem(editItem)
         NSApp.mainMenu = main
@@ -88,6 +89,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         state.overlay.model.visible = state.showBuddy
         state.overlay.model.followPointer = state.followCursor
         state.overlay.show()
+        desktopPet = DesktopPetController(
+            state: state,
+            onOpenCommandBox: { [weak self] in self?.toggleCommandBoxFromPet() },
+            onToggleVoice: { [weak self] in
+                guard let self else { return }
+                if self.state.listening { self.state.stopListening() } else { self.state.startListening() }
+            },
+            onOpenHistory: { [weak self] in self?.show("history") },
+            onOpenSettings: { [weak self] in self?.show("settings") }
+        )
         indicatorObserver = state.$status.combineLatest(state.$live, state.$captureMode, state.$privateApp)
             .combineLatest(state.$label, state.$listening)
             .sink { [weak self] _ in
@@ -151,9 +162,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                                        screen: screen?.frame, notch: notch)
     }
 
-    func showCommandPanel() {
+    func toggleCommandBoxFromPet() {
+        if let p = commandPanel, p.isVisible {
+            p.close()
+            return
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        showCommandPanel(nearPet: true)
+    }
+
+    func showCommandPanel(nearPet: Bool = false) {
         popover.performClose(nil)
         if let p = commandPanel {
+            if nearPet { positionCommandPanelNearPet(p) }
             p.makeKeyAndOrderFront(nil)
             return
         }
@@ -169,12 +190,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         p.hidesOnDeactivate = false
         p.isReleasedWhenClosed = false
         p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        p.setAccessibilityLabel("Freefall command box")
-        if let screen = NSScreen.main {
+        p.setAccessibilityLabel("Freefall 命令面板")
+        if nearPet {
+            positionCommandPanelNearPet(p)
+        } else if let screen = NSScreen.main {
             p.setFrameOrigin(CommandBox.floatingOrigin(size: p.frame.size, visibleFrame: screen.visibleFrame))
         }
         commandPanel = p
         p.makeKeyAndOrderFront(nil)
+    }
+
+    private func positionCommandPanelNearPet(_ p: NSPanel) {
+        guard let petRect = desktopPet?.screenFrame,
+              let screen = NSScreen.screens.first(where: { $0.frame.intersects(petRect) }) ?? NSScreen.main
+        else { return }
+        let vf = screen.visibleFrame
+        let size = p.frame.size
+        var x = petRect.midX - size.width / 2
+        x = min(max(vf.minX + 12, x), vf.maxX - size.width - 12)
+        var y = petRect.maxY + 10
+        if y + size.height > vf.maxY - 12 {
+            y = max(vf.minY + 12, petRect.minY - size.height - 10)
+        }
+        p.setFrameOrigin(NSPoint(x: x, y: y))
     }
 
     /// Talk (hold), open the command box, and the optional extra stop
@@ -234,13 +272,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             item.length = NSStatusItem.variableLength
             b.imagePosition = .imageLeading
             b.title = " " + state.menuBarTitle
-            b.toolTip = "\(state.sendingText). Hold \(state.companion.talk.display) to talk."
+            b.toolTip = "\(state.sendingText)。按住 \(state.companion.talk.display) 语音输入。"
             b.setAccessibilityLabel("Freefall\(word). \(state.sendingText)")
         } else {
             item.length = NSStatusItem.squareLength
             b.title = ""
             b.imagePosition = .imageOnly
-            b.toolTip = "Freefall: hold \(state.companion.talk.display) to talk. Not sending anything."
+            b.toolTip = "Freefall：按住 \(state.companion.talk.display) 语音输入，当前未发送任何数据。"
             b.setAccessibilityLabel("Freefall\(word)")
         }
     }
@@ -259,26 +297,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func statusMenu() -> NSMenu {
         let m = NSMenu()
         m.autoenablesItems = false
+        let petItem = NSMenuItem(
+            title: state.showDesktopPet ? "隐藏桌面宠物" : "显示桌面宠物",
+            action: #selector(toggleDesktopPet),
+            keyEquivalent: ""
+        )
+        petItem.target = self
+        m.addItem(petItem)
+        m.addItem(.separator())
         if let u = updates {
             let check = NSMenuItem(title: u.menuTitle, action: #selector(UpdateController.menuAction), keyEquivalent: "")
             check.target = u
             check.isEnabled = u.menuEnabled
             m.addItem(check)
             if let old = u.installer.rollbackVersion {
-                let back = NSMenuItem(title: "Go back to Freefall \(old)…", action: #selector(UpdateController.rollbackAction),
+                let back = NSMenuItem(title: "回退到 Freefall \(old)…", action: #selector(UpdateController.rollbackAction),
                                       keyEquivalent: "")
                 back.target = u
                 m.addItem(back)
             }
             m.addItem(.separator())
         }
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        let settings = NSMenuItem(title: "设置…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
-        m.addItem(withTitle: "Quit Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        m.addItem(withTitle: "退出 Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return m
     }
 
+    @objc func toggleDesktopPet() { state.showDesktopPet.toggle() }
     @objc func openSettingsWindow() { show("settings") }
 
     /// The app menu's update item follows the update phase (title, progress, enabled).
@@ -324,15 +371,15 @@ enum AppWindows {
             style.insert(.fullSizeContentView)
         case "settings":
             view = AnyView(SettingsView(state: state))
-            title = "Settings"
+            title = "设置"
             style.insert(.fullSizeContentView)
         case "history":
             view = AnyView(HistoryView(state: state))
-            title = "History"
+            title = "历史记录"
             style.insert(.fullSizeContentView)
         case "disclosure":
             view = AnyView(DisclosureView(state: state, done: onboardingDone))
-            title = "What Freefall sends"
+            title = "数据发送说明"
         default:
             view = AnyView(PopoverView(state: state).background(.regularMaterial))
         }
