@@ -25,9 +25,11 @@ public enum OpenTarget: Equatable, Sendable {
         let scheme = text.prefix { $0 != ":" }.lowercased()
         guard ["http", "https", "mailto"].contains(scheme) else { throw LinkError.scheme }
         guard text.count <= 200, !text.contains("\\"),
+              text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
               let decoded = text.removingPercentEncoding,
-              decoded.rangeOfCharacter(from: .controlCharacters) == nil,
-              let url = URL(string: text, encodingInvalidCharacters: false),
+              decoded.rangeOfCharacter(from: .controlCharacters) == nil else { throw LinkError.invalid }
+        let encoded = Self.percentEncodeNonASCII(text)
+        guard let url = URL(string: encoded, encodingInvalidCharacters: false),
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               parts.user == nil, parts.password == nil else { throw LinkError.invalid }
         if scheme == "mailto" {
@@ -40,6 +42,22 @@ public enum OpenTarget: Equatable, Sendable {
                   parts.port.map({ (1...65535).contains($0) }) ?? true else { throw LinkError.invalid }
         }
         return url
+    }
+
+    /// 仅对非 ASCII 字符（如中文查询词）做 UTF-8 百分号编码，保留 ASCII 原样以维持严格 URL 安全校验。
+    private static func percentEncodeNonASCII(_ text: String) -> String {
+        var out = ""
+        out.reserveCapacity(text.utf8.count)
+        for scalar in text.unicodeScalars {
+            if scalar.isASCII {
+                out.unicodeScalars.append(scalar)
+            } else {
+                for byte in String(scalar).utf8 {
+                    out += String(format: "%%%02X", byte)
+                }
+            }
+        }
+        return out
     }
 
     /// Spoken folder names -> path under the home folder ("" = home itself),

@@ -1,10 +1,10 @@
-# Freefall 中文桌宠版（基于 0.2.0）
+# Freefall 中文桌宠版（基于 0.3.0）
 
-基于 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) `0.2.0` 制作，保留上游全部核心能力与安全门禁，新增**全中文界面**、**原生水滴常驻桌面宠物**与 **DeepSeek 开箱引导**。
+基于 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) `0.3.0` 制作，同步上游全双工 Live 语音、Apple 端侧语音、防死循环与安全加固等全部最新特性，新增**全中文界面**、**原生水滴常驻桌面宠物**、**DeepSeek 开箱引导**以及**中文网址/中文应用名兼容修复**。
 
 ## 下载安装（macOS Apple Silicon）
 
-1. 前往 [Releases 页面](https://github.com/chuanfan-ai/freefall/releases/latest) 下载 `Freefall-0.2.0-zh-macOS-arm64.dmg`。
+1. 前往 [Releases 页面](https://github.com/chuanfan-ai/freefall/releases/latest) 下载 `Freefall-0.3.0-zh-macOS-arm64.dmg`。
 2. 双击打开 DMG，将 `Freefall.app` 拖入「应用程序（Applications）」文件夹。
 3. 由于社区汉化版采用本地 Ad-hoc 签名、未经 Apple 公证，首次打开若提示「无法验证开发者」或「已损坏」：
    - 方式一：在「应用程序」中**右键点击 `Freefall.app` → 打开**；
