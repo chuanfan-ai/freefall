@@ -77,7 +77,7 @@ func spoken(_ step: OnboardingStep, _ state: AppState) async -> [OBAccessibility
 
 /// What each screen must give VoiceOver, controls and text.
 let expectedLabels: [OnboardingStep: [String]] = [
-    .agent: ["Step 1 of 3: Agent", "选择你的 AI 模型", "本机已登录的智能体", "Use ChatGPT", "重新检测",
+    .agent: ["Step 1 of 3: Agent", "选择你的 AI 模型", "See it work first: try scroll down", "本机已登录的智能体", "Use ChatGPT", "重新检测",
              "手动配置", "使用演示模型", "跳过", "继续"],
     .share: ["Step 1 of 3: Agent, what is sent", "哪些信息会被发送，发给谁", "Freefall sends your screen",
              "共享范围: 整个屏幕", "共享范围: 隐私模式：仅单应用", "上一步", "我已了解"],

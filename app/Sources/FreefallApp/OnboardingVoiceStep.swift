@@ -85,7 +85,7 @@ extension OnboardingView {
     var speechNote: String {
         state.speechModel.isEmpty
             ? "点击「下载」才会拉取模型；也可以直接继续，稍后在「设置 → 语音」中下载。"
-            : "音频仅在本机离线转写，仅转写后的文字会发给所选规划模型。"
+            : "音频仅在本机离线转写（此时 Live 模式保持关闭），仅转写后的文字发给所选规划模型。"
     }
 
     func speechRow(_ m: LocalSpeechModel) -> some View {
