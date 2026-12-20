@@ -558,7 +558,74 @@ public final class Executor {
                                       list: { (try? fm.contentsOfDirectory(atPath: $0)) ?? [] }) {
             return t
         }
-        if !name.hasPrefix("/"), !name.hasPrefix("~"), let url = Apps.find(name)?.bundleURL { return .app(path: url.path) }
+        if !name.hasPrefix("/"), !name.hasPrefix("~") {
+            if let url = Apps.find(name)?.bundleURL { return .app(path: url.path) }
+            if let path = Executor.findAppByLocalizedName(name, home: fm.homeDirectoryForCurrentUser.path) {
+                return .app(path: path)
+            }
+        }
+        return nil
+    }
+
+    /// 常见中文应用名到英文 .app 名称的兜底映射，兼容未提供 InfoPlist.strings 本地化名的应用。
+    private static let chineseAppAliases: [String: [String]] = [
+        "豆包": ["Doubao"],
+        "微信": ["WeChat"],
+        "企业微信": ["WXWork", "WeCom"],
+        "飞书": ["Lark", "Feishu"],
+        "钉钉": ["DingTalk"],
+        "腾讯会议": ["TencentMeeting", "VooV Meeting"],
+        "谷歌浏览器": ["Google Chrome"],
+        "谷歌": ["Google Chrome"],
+        "剪映": ["JianyingPro", "CapCut"],
+        "网易云音乐": ["NeteaseMusic"],
+        "QQ音乐": ["QQMusic"],
+        "备忘录": ["Notes"],
+        "日历": ["Calendar"],
+        "访达": ["Finder"],
+        "系统设置": ["System Settings", "System Preferences"],
+        "终端": ["Terminal"],
+        "邮件": ["Mail"],
+        "信息": ["Messages"],
+        "提醒事项": ["Reminders"],
+        "计算器": ["Calculator"],
+        "相册": ["Photos"],
+        "照片": ["Photos"],
+    ]
+
+    /// 按 macOS 本地化显示名（displayName / CFBundleDisplayName）及常见中文别名查找未运行的应用。
+    static func findAppByLocalizedName(_ rawName: String, home: String) -> String? {
+        let query = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        let fm = FileManager.default
+        let lowerQuery = query.lowercased()
+        let aliasTargets = (chineseAppAliases[query] ?? []).map { $0.lowercased() }
+        let roots = [
+            "/Applications",
+            "/System/Applications",
+            "/System/Applications/Utilities",
+            home + "/Applications",
+        ]
+        for dir in roots {
+            guard let items = try? fm.contentsOfDirectory(atPath: dir) else { continue }
+            for item in items where item.hasSuffix(".app") {
+                let full = dir + "/" + item
+                let stem = String(item.dropLast(4)).lowercased()
+                if aliasTargets.contains(stem) { return full }
+                let display = fm.displayName(atPath: full)
+                let cleanDisplay = display.hasSuffix(".app") ? String(display.dropLast(4)) : display
+                if cleanDisplay.lowercased() == lowerQuery { return full }
+                if let bundle = Bundle(path: full) {
+                    let candidates = [
+                        bundle.localizedInfoDictionary?["CFBundleDisplayName"] as? String,
+                        bundle.localizedInfoDictionary?["CFBundleName"] as? String,
+                        bundle.infoDictionary?["CFBundleDisplayName"] as? String,
+                        bundle.infoDictionary?["CFBundleName"] as? String,
+                    ].compactMap { $0?.lowercased() }
+                    if candidates.contains(lowerQuery) { return full }
+                }
+            }
+        }
         return nil
     }
 
